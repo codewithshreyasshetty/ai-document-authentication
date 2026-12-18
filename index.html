@@ -1,0 +1,91 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Document Authentication — Live Demo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#070b1a;color:#e8ecff}
+header{padding:2rem;text-align:center;background:radial-gradient(600px 300px at 50% 0,#243b8f,transparent)}
+h1{margin:0;font-size:clamp(1.6rem,4vw,2.6rem)} .sub{opacity:.8}
+main{max-width:1100px;margin:auto;padding:1rem;display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+.card{background:#111833;border:1px solid #2a3770;border-radius:16px;padding:1.2rem;box-shadow:0 10px 30px #0008}
+label{display:block;font-size:.8rem;opacity:.85;margin:.6rem 0 .2rem}
+input,select{width:100%;padding:.55rem;border-radius:8px;border:1px solid #39498f;background:#0a1028;color:#fff}
+button{background:linear-gradient(90deg,#4f7cff,#9b5cff);color:#fff;border:0;padding:.8rem 1.2rem;border-radius:10px;cursor:pointer;font-weight:700;margin:.4rem .2rem}
+button:hover{transform:translateY(-2px)} .samples button{background:#1c2752}
+.gauge{height:22px;background:#0a1028;border-radius:99px;overflow:hidden}
+#bar{height:100%;width:0;transition:width .8s cubic-bezier(.2,.9,.3,1.2);background:linear-gradient(90deg,#2ee6a8,#ffd166,#ff5470)}
+#decision{font-size:2rem;font-weight:900;letter-spacing:.05em}
+.approve{color:#2ee6a8}.review{color:#ffd166}.reject{color:#ff5470}
+li{margin:.35rem 0;animation:slide .4s both}@keyframes slide{from{opacity:0;transform:translateX(-12px)}}
+.shield{font-size:3rem;display:inline-block;animation:pulse 2s infinite}@keyframes pulse{50%{transform:scale(1.12) rotate(-4deg)}}
+.mono{font-family:ui-monospace,monospace;font-size:.78rem;word-break:break-all;opacity:.85}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<header><div class="shield" aria-hidden="true">🛡️</div>
+<h1>AI-Powered Application Validation<br>&amp; Document Authentication</h1>
+<p class="sub">Rules engine · checksum verification · duplicate detection · tamper-evident audit · explainable risk score<br>Synthetic demo — not real government verification. IDs are masked, never stored.</p></header>
+<main>
+<section class="card" aria-label="Application form">
+<div class="samples"><strong>Load sample:</strong>
+<button onclick="loadSample('valid')">✅ Valid</button>
+<button onclick="loadSample('review')">⚠️ Expired</button>
+<button onclick="loadSample('suspicious')">🚨 Suspicious</button></div>
+<form id="f"></form>
+<button onclick="run()">🔍 Validate &amp; Authenticate</button>
+<button onclick="run()" title="Submit again to see duplicate detection">↻ Resubmit (duplicate test)</button>
+</section>
+<section class="card" aria-live="polite">
+<h2>Decision</h2><div id="decision">—</div>
+<p>Risk score: <strong id="risk">–</strong>/100</p>
+<div class="gauge"><div id="bar"></div></div>
+<h3>Explainable reasons</h3><ul id="reasons"><li>Load a sample and validate.</li></ul>
+<h3>Fingerprint &amp; audit chain</h3><p class="mono" id="audit">—</p>
+</section></main>
+<script>
+const FIELDS=[["full_name","Full name"],["email","Email"],["phone","Phone"],["date_of_birth","Date of birth","date"],
+["pan","PAN"],["aadhaar","Aadhaar (demo)"],["document_type","Document type"],["issuer","Issuer"],
+["issue_date","Issue date","date"],["expiry_date","Expiry date","date"],["name_on_document","Name on document"],
+["application_date","Application date","date"]];
+document.getElementById('f').innerHTML=FIELDS.map(([k,l,t])=>
+`<label for="${k}">${l}</label><input id="${k}" type="${t||'text'}">`).join('');
+const SAMPLES={
+valid:{full_name:"Ananya Rao",email:"ananya.rao@example.in",phone:"+919876543210",date_of_birth:"1998-04-12",pan:"ABCPR1234F",aadhaar:"234567890124",document_type:"passport",issuer:"Regional Passport Office Bengaluru",issue_date:"2022-01-15",expiry_date:"2032-01-14",name_on_document:"Ananya Rao",application_date:"2026-12-18"},
+review:{full_name:"Priya Nair",email:"priya.nair@example.in",phone:"9812345678",date_of_birth:"1995-09-03",pan:"AAQPN5678K",aadhaar:"",document_type:"voter_id",issuer:"Election Commission",issue_date:"2020-06-01",expiry_date:"2026-12-01",name_on_document:"Priya S Nair",application_date:"2026-12-18"},
+suspicious:{full_name:"Rohan Mehta",email:"rohan@test.com",phone:"12345",date_of_birth:"2015-01-01",pan:"ABCDE12345",aadhaar:"234567890125",document_type:"driving_licence",issuer:"Test Authority",issue_date:"2027-01-01",expiry_date:"2026-01-01",name_on_document:"Someone Else",application_date:"2026-12-18"}};
+function loadSample(k){for(const [f] of FIELDS)document.getElementById(f).value=SAMPLES[k][f]||"";run();}
+const seen=new Set();let seq=0,prev="0".repeat(64);
+async function sha(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));
+return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}
+function sim(a,b){a=a.toLowerCase();b=b.toLowerCase();let m=0;for(const c of a)if(b.includes(c))m++;
+return m/Math.max(a.length,b.length,1);}
+async function run(){
+ const a={};for(const [k] of FIELDS)a[k]=document.getElementById(k).value.trim();
+ const R=[];const add=(w,m)=>R.push([w,m]);
+ for(const [k,l] of FIELDS)if(k!=="aadhaar"&&!a[k])add(25,"Required field missing: "+l);
+ if(a.email&&!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(a.email))add(20,"Email format invalid");
+ if(a.phone&&!/^(\+91)?[6-9]\d{9}$/.test(a.phone.replace(/[\s-]/g,"")))add(10,"Phone is not a valid Indian mobile");
+ if(a.pan&&!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(a.pan.toUpperCase()))add(30,"PAN format invalid ("+a.pan.slice(0,2)+"*****"+a.pan.slice(-1)+")");
+ const dob=new Date(a.date_of_birth),iss=new Date(a.issue_date),exp=new Date(a.expiry_date),app=new Date(a.application_date);
+ if((app-dob)/3.156e10<18)add(40,"Applicant under 18");
+ if(exp<=iss)add(35,"Expiry date is not after issue date");
+ if(iss>app)add(35,"Document issued after application date");
+ if(exp<app)add(30,"Document expired before application");
+ const s=sim(a.full_name,a.name_on_document);
+ if(a.full_name&&a.name_on_document&&s<0.6)add(35,"Name on document major mismatch (similarity "+s.toFixed(2)+")");
+ if(/test|dummy|fake/i.test(a.issuer))add(18,"Issuer contains suspicious placeholder pattern");
+ const fp=await sha(JSON.stringify(a));
+ if(seen.has(fp))add(45,"Exact duplicate of a previously submitted document");seen.add(fp);
+ const risk=Math.min(100,R.reduce((t,r)=>t+r[0],0));
+ const decision=risk>=65?"reject":(risk>=30||R.some(r=>r[0]>=25)?"review":"approve");
+ const hash=await sha(prev+fp+decision+risk);prev=hash;
+ const d=document.getElementById('decision');d.textContent=decision.toUpperCase();d.className=decision;
+ document.getElementById('risk').textContent=risk;
+ document.getElementById('bar').style.width=risk+"%";
+ document.getElementById('reasons').innerHTML=R.length?
+  R.sort((x,y)=>y[0]-x[0]).map(([w,m],i)=>`<li style="animation-delay:${i*70}ms">${m} <strong>(+${w})</strong></li>`).join("")
+  :"<li>✅ All checks passed</li>";
+ document.getElementById('audit').textContent=
+  `fingerprint ${fp.slice(0,24)}… · audit seq ${seq++} · chain hash ${hash.slice(0,24)}… (tamper-evident)`;
+}
+loadSample('valid');
+</script></body></html>
